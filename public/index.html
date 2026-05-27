@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Opportunités de Stage</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f0f4f8; }
+        .container { max-width: 1400px; margin: auto; }
+        h1 { color: #1b6b4c; }
+        .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 20px; }
+        .card { background: white; border-radius: 20px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .badge { background: #1b6b4c; color: white; padding: 5px 12px; border-radius: 20px; font-size: 12px; display: inline-block; }
+        .domaine { font-size: 18px; font-weight: bold; margin: 10px 0; }
+        .details { display: flex; gap: 10px; flex-wrap: wrap; margin: 15px 0; }
+        .detail { background: #eef2f5; padding: 5px 12px; border-radius: 20px; font-size: 13px; }
+        .btn { background: #1b6b4c; color: white; padding: 10px 20px; border-radius: 30px; text-decoration: none; display: inline-block; }
+        button { background: #1b6b4c; color: white; border: none; padding: 10px 20px; border-radius: 30px; cursor: pointer; }
+        .admin-btn { background: #ff9800; margin-bottom: 20px; }
+        .filters { background: white; padding: 20px; border-radius: 20px; margin-bottom: 20px; display: flex; gap: 15px; flex-wrap: wrap; }
+        .filter-item { flex: 1; min-width: 150px; }
+        .filter-item select, .filter-item input { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #ccc; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; }
+        .modal-content { background: white; padding: 30px; border-radius: 20px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto; }
+        .tab { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tab button { background: #e0e0e0; color: black; }
+        .tab button.active { background: #1b6b4c; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        input, select, textarea { width: 100%; padding: 10px; margin: 10px 0; border-radius: 10px; border: 1px solid #ccc; }
+        .opp-item { background: #f5f5f5; padding: 10px; margin: 10px 0; border-radius: 10px; display: flex; justify-content: space-between; }
+        .read-more { color: #1b6b4c; cursor: pointer; font-size: 12px; margin-top: 5px; display: inline-block; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1> Opportunités de Stage en Afrique</h1>
+    <button id="openAdminBtn" class="admin-btn"> Administration</button>
+    
+    <div class="filters">
+        <div class="filter-item"><label>PAYS</label><select id="filterPays"><option value="all">Tous</option></select></div>
+        <div class="filter-item"><label>TYPE</label><select id="filterType"><option value="all">Tous</option><option>Global Volunteer</option><option>Global Teacher</option><option>Global Talent</option></select></div>
+        <div class="filter-item"><label>DOMAINE</label><input type="text" id="filterDomaine" placeholder="Recherche..."></div>
+        <div class="filter-item"><button id="resetFilters">Réinitialiser</button></div>
+    </div>
+    
+    <div id="cardsContainer" class="cards"></div>
+</div>
+
+<div id="adminModal" class="modal">
+    <div class="modal-content">
+        <h2>Administration</h2>
+        <div id="loginArea"><input type="password" id="adminPassword" placeholder="Mot de passe"><button id="doLogin">Se connecter</button><p style="font-size:12px">Mot de passe: UIPA2025</p></div>
+        <div id="adminPanel" style="display:none">
+            <div class="tab"><button class="tab-btn active" data-tab="add">Ajouter</button><button class="tab-btn" data-tab="edit">Modifier</button><button class="tab-btn" data-tab="password">Mot de passe</button></div>
+            <div id="addTab" class="tab-content active">
+                <h3>Ajouter une opportunité</h3>
+                <input type="text" id="addType" placeholder="Type"><input type="text" id="addDomaine" placeholder="Domaine"><textarea id="addExplication" placeholder="Description"></textarea><input type="text" id="addVille" placeholder="Ville"><input type="text" id="addPrix" placeholder="Prix FCFA"><input type="text" id="addPays" placeholder="Pays"><input type="url" id="addLien" placeholder="Lien"><button id="saveAdd">Ajouter</button>
+            </div>
+            <div id="editTab" class="tab-content"><h3>Modifier/Supprimer</h3><div id="oppList"></div></div>
+            <div id="passwordTab" class="tab-content"><h3>Changer mot de passe</h3><input type="password" id="oldPwd" placeholder="Ancien"><input type="password" id="newPwd" placeholder="Nouveau"><input type="password" id="confirmPwd" placeholder="Confirmer"><button id="changePwd">Changer</button></div>
+        </div>
+        <button id="closeModal">Fermer</button>
+    </div>
+</div>
+
+<script>
+    let expanded = {};
+    let allStages = [];
+    let isAdmin = false;
+
+    async function loadData() {
+        const res = await fetch('/api/opportunities');
+        allStages = await res.json();
+        loadPaysFilter();
+        displayCards();
+    }
+
+    function loadPaysFilter() {
+        const paysSet = new Set(allStages.map(s => s.pays));
+        const select = document.getElementById('filterPays');
+        select.innerHTML = '<option value="all">Tous</option>' + [...paysSet].map(p => `<option value="${p}">${p}</option>`).join('');
+    }
+
+    function truncate(text, len=100) {
+        if (text.length <= len) return { short: text, full: text, long: false };
+        return { short: text.substring(0, len) + '...', full: text, long: true };
+    }
+
+    function displayCards() {
+        const pays = document.getElementById('filterPays').value;
+        const type = document.getElementById('filterType').value;
+        const keyword = document.getElementById('filterDomaine').value.toLowerCase();
+        let filtered = allStages.filter(s => (pays === 'all' || s.pays === pays) && (type === 'all' || s.type === type) && (!keyword || s.domaine.toLowerCase().includes(keyword) || s.explication.toLowerCase().includes(keyword)));
+        const container = document.getElementById('cardsContainer');
+        if (!filtered.length) { container.innerHTML = '<p>Aucune opportunité</p>'; return; }
+        container.innerHTML = filtered.map((s, idx) => {
+            const originalIdx = allStages.findIndex(orig => orig.id === s.id);
+            const isExpanded = expanded[originalIdx];
+            const txt = truncate(s.explication, 100);
+            const displayTxt = isExpanded ? txt.full : txt.short;
+            return `<div class="card"><span class="badge">${s.type}</span><div class="domaine">${s.domaine}</div><div class="explication">${displayTxt}${txt.long ? `<span class="read-more" onclick="toggleExpanse(${originalIdx})"> ${isExpanded ? 'Voir moins' : 'Voir plus'}</span>` : ''}</div><div class="details"><span class="detail">${s.pays}</span><span class="detail">${s.ville}</span><span class="detail">${s.prixFCFA} FCFA</span></div><a href="${s.lien}" target="_blank" class="btn">Voir l'opportunité →</a></div>`;
+        }).join('');
+    }
+
+    window.toggleExpanse = (idx) => { expanded[idx] = !expanded[idx]; displayCards(); };
+
+    async function refreshOppList() {
+        const res = await fetch('/api/opportunities');
+        const list = await res.json();
+        document.getElementById('oppList').innerHTML = list.map(opp => `<div class="opp-item"><div><b>${opp.domaine}</b> - ${opp.pays}</div><div><button onclick="editOpp(${opp.id})">Modifier</button><button onclick="deleteOpp(${opp.id})">Supprimer</button></div></div>`).join('');
+    }
+
+    window.editOpp = async (id) => {
+        const opp = allStages.find(o => o.id === id);
+        if (!opp) return;
+        const newDomaine = prompt('Nouveau domaine:', opp.domaine);
+        if (newDomaine) opp.domaine = newDomaine;
+        const newExplication = prompt('Nouvelle description:', opp.explication);
+        if (newExplication) opp.explication = newExplication;
+        const newVille = prompt('Nouvelle ville:', opp.ville);
+        if (newVille) opp.ville = newVille;
+        const newPrix = prompt('Nouveau prix FCFA:', opp.prixFCFA);
+        if (newPrix) opp.prixFCFA = newPrix;
+        const newLien = prompt('Nouveau lien:', opp.lien);
+        if (newLien) opp.lien = newLien;
+        await fetch(`/api/opportunities/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opp) });
+        loadData();
+        refreshOppList();
+    };
+    window.deleteOpp = async (id) => { if (confirm('Supprimer ?')) { await fetch(`/api/opportunities/${id}`, { method: 'DELETE' }); loadData(); refreshOppList(); } };
+
+    document.getElementById('saveAdd').onclick = async () => {
+        const newOpp = { type: document.getElementById('addType').value, domaine: document.getElementById('addDomaine').value, explication: document.getElementById('addExplication').value, ville: document.getElementById('addVille').value, prixFCFA: document.getElementById('addPrix').value, pays: document.getElementById('addPays').value, lien: document.getElementById('addLien').value };
+        await fetch('/api/opportunities', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newOpp) });
+        loadData(); refreshOppList();
+        document.querySelectorAll('#addTab input, #addTab textarea').forEach(i => i.value = '');
+    };
+
+    document.getElementById('doLogin').onclick = async () => {
+        const pwd = document.getElementById('adminPassword').value;
+        const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pwd }) });
+        const data = await res.json();
+        if (data.success) { isAdmin = true; document.getElementById('loginArea').style.display = 'none'; document.getElementById('adminPanel').style.display = 'block'; refreshOppList(); }
+        else alert('Mot de passe incorrect');
+    };
+    document.getElementById('changePwd').onclick = async () => {
+        const oldPassword = document.getElementById('oldPwd').value;
+        const newPassword = document.getElementById('newPwd').value;
+        const confirm = document.getElementById('confirmPwd').value;
+        if (newPassword !== confirm) { alert('Les mots de passe ne correspondent pas'); return; }
+        const res = await fetch('/api/change-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oldPassword, newPassword }) });
+        const data = await res.json();
+        if (data.success) alert('Mot de passe changé !');
+        else alert('Ancien mot de passe incorrect');
+    };
+    document.getElementById('openAdminBtn').onclick = () => document.getElementById('adminModal').style.display = 'flex';
+    document.getElementById('closeModal').onclick = () => document.getElementById('adminModal').style.display = 'none';
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.onclick = () => { document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active')); btn.classList.add('active'); document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active')); document.getElementById(btn.dataset.tab + 'Tab').classList.add('active'); });
+    document.getElementById('filterPays').onchange = displayCards;
+    document.getElementById('filterType').onchange = displayCards;
+    document.getElementById('filterDomaine').oninput = displayCards;
+    document.getElementById('resetFilters').onclick = () => { document.getElementById('filterPays').value = 'all'; document.getElementById('filterType').value = 'all'; document.getElementById('filterDomaine').value = ''; displayCards(); };
+    loadData();
+</script>
+</body>
+</html>
